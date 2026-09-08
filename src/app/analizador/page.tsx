@@ -102,12 +102,10 @@ export default function AnalizadorPromos() {
             if (docum && codigo) {
               identificadores.add(`${cliente}_${fecha}_${docum}_${codigo}`);
               
-              // ¡AQUÍ ESTABA EL FALLO! Quitamos el Math.abs para permitir cantidades negativas (abonos)
               const cant = parseFloat(String(fila[colCant] || '').replace(/,/g, '.')) || 0;
               const desc = String(fila[colDesc] || '').trim() || 'Sin descripción';
               const nombreClienteParaHover = colNomCli !== -1 ? String(fila[colNomCli] || '').trim() : (cliente || 'Desconocido');
 
-              // Si es distinto de 0 (permite restar si es negativo)
               if (cant !== 0) { 
                 if (!mapaResumen[desc]) mapaResumen[desc] = { total: 0, clientes: {} };
                 mapaResumen[desc].total += cant;
@@ -141,14 +139,13 @@ export default function AnalizadorPromos() {
 
         setDatosExtraidos(filasFiltradas);
 
-        // Transformamos el mapa limpiando los productos o clientes que se hayan quedado en 0 o negativo
         const productosLimpios = Object.entries(mapaResumen)
-          .filter(([desc, data]) => data.total > 0) // Ocultar si el total global del producto es 0
+          .filter(([desc, data]) => data.total > 0) 
           .map(([desc, data]) => ({ 
             descripcion: desc, 
             cantidad: data.total,
             clientes: Object.entries(data.clientes)
-              .filter(([nombre, cantidad]) => cantidad > 0) // Ocultar clientes que hayan devuelto todo
+              .filter(([nombre, cantidad]) => cantidad > 0) 
               .map(([nombre, cantidad]) => ({ nombre, cantidad }))
               .sort((a,b) => b.cantidad - a.cantidad)
           }))

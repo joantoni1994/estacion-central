@@ -130,8 +130,10 @@ export default function Dashboard() {
   };
 
   const borrarPeriodo = (aId: any, rId: any) => {
-    const acuerdo = acuerdos.find(a => a.id.toString() === aId.toString());
-    if (acuerdo) actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.filter((rec: any) => rec.id.toString() !== rId.toString()) });
+    if(confirm("¿Estás seguro de que quieres borrar este periodo? Esta acción no se puede deshacer.")) {
+      const acuerdo = acuerdos.find(a => a.id.toString() === aId.toString());
+      if (acuerdo) actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.filter((rec: any) => rec.id.toString() !== rId.toString()) });
+    }
   };
 
   const toggleBodega = (nombreBodega: string) => {
@@ -142,14 +144,11 @@ export default function Dashboard() {
     }
   };
 
-  // --- LÓGICA DE CONTADORES ACTUALIZADA ---
   const obtenerEstadisticas = (listaAcuerdos: any[]) => {
     let sinAbrir = 0;
     let pendientes = 0;
     let reclamados = 0;
     let pagados = 0;
-    
-    // Usamos Set para guardar los periodos sin que se repitan
     const periodosReclamados = new Set<string>();
 
     listaAcuerdos.forEach(a => {
@@ -168,26 +167,16 @@ export default function Dashboard() {
     });
 
     return { 
-      sinAbrir, 
-      pendientes, 
-      reclamados, 
-      pagados,
-      textPeriodosReclamados: Array.from(periodosReclamados).join(', ') // Convertimos la lista a texto (ej: "Q1, Q2")
+      sinAbrir, pendientes, reclamados, pagados,
+      textPeriodosReclamados: Array.from(periodosReclamados).join(', ')
     };
   };
 
   const esValidoParaPestaña = (a: any, pest: string) => {
+    if (pest === 'activa') return true; 
     const recs = a.reclamaciones || [];
-    if (pest === 'activa') {
-      if (recs.length === 0) return true; 
-      return recs.some((r: any) => r.situacion !== 'Pagado');
-    }
-    if (pest === 'pagada') {
-      return recs.some((r: any) => r.situacion === 'Pagado');
-    }
-    if (pest === 'seguimiento') {
-      return a.destacado || recs.some((r: any) => r.destacado);
-    }
+    if (pest === 'pagada') return recs.some((r: any) => r.situacion === 'Pagado');
+    if (pest === 'seguimiento') return a.destacado || recs.some((r: any) => r.destacado);
     return true;
   };
 
@@ -218,7 +207,11 @@ export default function Dashboard() {
 
       <div className="sticky top-0 z-20 bg-gray-50 pt-4 md:pt-6 pb-2 -mx-4 px-4 md:-mx-6 md:px-6 -mt-4 md:-mt-6 mb-4">
         <div className="flex justify-between items-center mb-4">
-          <h1 className="text-2xl font-bold text-slate-800">Estación Central</h1>
+          
+          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+            🎯 Estación Central
+          </h1>
+          
           <div className="flex gap-2">
             <button onClick={exportarBackup} className="flex items-center gap-1 bg-slate-200 text-slate-700 px-3 py-1.5 rounded text-sm font-bold shadow-sm hover:bg-slate-300">
               <Download size={16} /> Backup
@@ -266,14 +259,11 @@ export default function Dashboard() {
                   <span className="bg-slate-900 text-slate-300 px-2 py-0.5 rounded-full">{lista.length} Acuerdos</span>
                   {stats.sinAbrir > 0 && <span className="bg-gray-700 text-gray-400 px-2 py-0.5 rounded-full">{stats.sinAbrir} Sin abrir</span>}
                   {stats.pendientes > 0 && <span className="bg-orange-950 text-orange-400 px-2 py-0.5 rounded-full border border-orange-900">{stats.pendientes} Pendientes</span>}
-                  
-                  {/* AQUÍ ESTÁ LA MAGIA DEL PERIODO EN EL CHIP AZUL */}
                   {stats.reclamados > 0 && (
                     <span className="bg-blue-950 text-blue-400 px-2 py-0.5 rounded-full border border-blue-900">
                       {stats.reclamados} Reclamados {stats.textPeriodosReclamados ? `(${stats.textPeriodosReclamados})` : ''}
                     </span>
                   )}
-                  
                   {stats.pagados > 0 && <span className="bg-green-950 text-green-400 px-2 py-0.5 rounded-full border border-green-900">{stats.pagados} Pagados</span>}
                 </div>
               </div>
@@ -289,8 +279,9 @@ export default function Dashboard() {
             {estaDesplegada && (
               <div className="divide-y divide-gray-200">
                 {lista.map((a: any) => {
+                  
                   const items: any[] = (a.reclamaciones || []).filter((r: any) => {
-                    if (pestaña === 'activa') return r.situacion !== 'Pagado';
+                    if (pestaña === 'activa') return true; 
                     if (pestaña === 'pagada') return r.situacion === 'Pagado';
                     if (pestaña === 'seguimiento') return r.destacado || (a.destacado && r.situacion !== 'Pagado');
                     return false;

@@ -1,100 +1,147 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
-import { db } from '../../firebase'; // <-- Fíjate en los dos puntos dobles para subir dos niveles
 
-export default function NuevaReclamacion() {
-  const [formData, setFormData] = useState({
-    bodega: '', producto: '', cliente: '', tipoAportacion: '', tipoOtro: '', observaciones: ''
-  });
-  const [mensaje, setMensaje] = useState('');
+import { useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { Loader2 } from 'lucide-react';
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const urlBodega = params.get('bodega');
-      if (urlBodega) {
-        setFormData(prev => ({ ...prev, bodega: urlBodega }));
-      }
-    }
-  }, []);
+function FormularioAcuerdo() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const bodegaInicial = searchParams.get('bodega') || '';
 
-  const handleSubmit = async (e: any) => {
+  const [bodega, setBodega] = useState(bodegaInicial);
+  const [producto, setProducto] = useState('');
+  const [cliente, setCliente] = useState('');
+  const [tipoAportacion, setTipoAportacion] = useState('');
+  const [observaciones, setObservaciones] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  const guardarAcuerdo = async (e: React.FormEvent) => {
     e.preventDefault();
-    const tipoFinal = formData.tipoAportacion === 'Otro' ? formData.tipoOtro : formData.tipoAportacion;
-    const productoFinal = formData.producto.trim() === '' ? 'Toda la bodega' : formData.producto.trim();
-    const clienteFinal = formData.cliente.trim() === '' ? 'Todos los clientes' : formData.cliente.trim();
+    if (!bodega.trim() || !tipoAportacion) {
+      alert('La Bodega y el Tipo de Aportación son campos obligatorios para establecer el acuerdo.');
+      return;
+    }
 
-    const nuevoAcuerdo = {
-      id: Date.now(),
-      bodega: formData.bodega.trim(),
-      producto: productoFinal,
-      cliente: clienteFinal,
-      tipoAportacion: tipoFinal,
-      observaciones: formData.observaciones.trim(),
-      reclamaciones: [],
-      destacado: false
-    };
+    setGuardando(true);
 
     try {
-      // MAGIA DE FIREBASE: Guarda en la nube
-      await setDoc(doc(db, 'acuerdos', nuevoAcuerdo.id.toString()), nuevoAcuerdo);
-      setMensaje('¡Acuerdo guardado en la nube ☁️! Redirigiendo...');
-      setTimeout(() => { window.location.href = '/'; }, 1000);
+      await addDoc(collection(db, 'acuerdos'), {
+        bodega: bodega.trim(),
+        producto: producto.trim() || 'Toda la bodega',
+        cliente: cliente.trim() || 'Todos los clientes',
+        tipoAportacion,
+        observaciones: observaciones.trim(),
+        reclamaciones: [], 
+        fechaCreacion: new Date().toISOString(),
+        destacado: false
+      });
+      
+      router.push('/'); 
     } catch (error) {
-      console.error("Error guardando en Firebase:", error);
-      alert("Hubo un error de conexión con la base de datos.");
+      console.error("Error al guardar en Firebase:", error);
+      alert('Error de conexión al guardar el acuerdo en la base de datos.');
+      setGuardando(false);
     }
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto p-4 md:p-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-slate-800">Nuevo Acuerdo Base</h1>
-        <a href="/" className="text-blue-600 underline hover:text-blue-800 transition">Volver al Dashboard</a>
-      </div>
-      
-      {mensaje && <div className="bg-blue-50 border border-blue-200 p-4 mb-4 text-blue-700 rounded-lg font-bold shadow-sm">{mensaje}</div>}
-      
-      <form onSubmit={handleSubmit} className="space-y-4 bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">Bodega *</label>
-            <input value={formData.bodega} className="border border-slate-300 p-2 rounded w-full focus:ring-2 focus:ring-blue-400 focus:outline-none" required onChange={e => setFormData({...formData, bodega: e.target.value})} />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">Producto (Opcional)</label>
-            <input placeholder="Genérico si se deja en blanco" className="border border-slate-300 p-2 rounded w-full bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-400 focus:outline-none" onChange={e => setFormData({...formData, producto: e.target.value})} />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">Cliente (Opcional)</label>
-            <input placeholder="Todos si se deja en blanco" className="border border-slate-300 p-2 rounded w-full bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-400 focus:outline-none" onChange={e => setFormData({...formData, cliente: e.target.value})} />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">Tipo de Aportación *</label>
-            <select className="border border-slate-300 p-2 rounded w-full focus:ring-2 focus:ring-blue-400 focus:outline-none" required onChange={e => setFormData({...formData, tipoAportacion: e.target.value})}>
-              <option value="">Seleccionar...</option>
-              <option value="Botellas sin cargo">Botellas sin cargo</option>
-              <option value="% de descuento">% de descuento</option>
-              <option value="Rápel">Rápel</option>
-              <option value="Otro">Otro...</option>
-            </select>
-          </div>
-        </div>
-        
-        {formData.tipoAportacion === 'Otro' && (
-          <input placeholder="Especificar motivo..." className="border border-slate-300 p-2 w-full rounded focus:ring-2 focus:ring-blue-400 focus:outline-none bg-blue-50" onChange={e => setFormData({...formData, tipoOtro: e.target.value})} />
-        )}
-        
-        <div>
-          <label className="block text-xs font-bold text-gray-500 mb-1">Observaciones</label>
-          <textarea placeholder="Condiciones, comentarios, cómo te lo abonan..." className="border border-slate-300 p-2 w-full rounded focus:ring-2 focus:ring-blue-400 focus:outline-none min-h-[80px]" onChange={e => setFormData({...formData, observaciones: e.target.value})} />
-        </div>
-        
-        <button type="submit" className="w-full bg-blue-600 text-white p-3 rounded-lg font-bold hover:bg-blue-700 shadow-md cursor-pointer transition">
-          Guardar Acuerdo en la Nube
+        <button 
+          onClick={() => router.push('/')} 
+          className="text-blue-600 hover:text-blue-800 underline font-medium"
+        >
+          Volver al Dashboard
         </button>
-      </form>
+      </div>
+
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8">
+        <form onSubmit={guardarAcuerdo} className="space-y-6">
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">Bodega *</label>
+              <input 
+                type="text" 
+                value={bodega} 
+                onChange={(e) => setBodega(e.target.value)} 
+                className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
+                placeholder="Nombre de la bodega"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">Producto (Opcional)</label>
+              <input 
+                type="text" 
+                value={producto} 
+                onChange={(e) => setProducto(e.target.value)} 
+                className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
+                placeholder="Genérico si se deja en blanco"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">Cliente (Opcional)</label>
+              <input 
+                type="text" 
+                value={cliente} 
+                onChange={(e) => setCliente(e.target.value)} 
+                className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
+                placeholder="Todos si se deja en blanco"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">Tipo de Aportación *</label>
+              <select 
+                value={tipoAportacion} 
+                onChange={(e) => setTipoAportacion(e.target.value)} 
+                className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                required
+              >
+                <option value="">Seleccionar...</option>
+                <option value="Botellas sin cargo">Botellas sin cargo</option>
+                <option value="Rápel">Rápel / Abono financiero</option>
+                <option value="Descuento en factura">Descuento en factura</option>
+                <option value="Aportación Marketing">Aportación Marketing</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-bold text-slate-700 mb-1">Observaciones</label>
+            <textarea 
+              value={observaciones} 
+              onChange={(e) => setObservaciones(e.target.value)} 
+              className="w-full p-3 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none min-h-[100px]"
+              placeholder="Condiciones, comentarios, cómo te lo abonan..."
+            />
+          </div>
+
+          <button 
+            type="submit" 
+            disabled={guardando}
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded transition-colors flex justify-center items-center gap-2 disabled:bg-slate-400"
+          >
+            {guardando ? <Loader2 className="animate-spin" size={20} /> : null}
+            {guardando ? 'Guardando...' : 'Guardar Acuerdo en la Nube'}
+          </button>
+        </form>
+      </div>
     </div>
+  );
+}
+
+export default function NuevaReclamacion() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center"><Loader2 className="animate-spin mx-auto text-blue-600" size={32} /></div>}>
+      <FormularioAcuerdo />
+    </Suspense>
   );
 }
