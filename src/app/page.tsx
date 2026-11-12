@@ -22,7 +22,15 @@ export default function Dashboard() {
     }
 
     const unsubscribe = onSnapshot(collection(db, 'acuerdos'), (snapshot) => {
-      const datosNube = snapshot.docs.map(doc => doc.data());
+      // EXTRACCIÓN BLINDADA DE IDs PARA EVITAR REPLICACIÓN DE INPUTS
+      const datosNube = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          ...data,
+          id: doc.id 
+        };
+      });
+      
       if (datosNube.length > 0) {
         setAcuerdos(datosNube);
         setHayDatosLocales(false);
@@ -51,6 +59,7 @@ export default function Dashboard() {
   const actualizarEnNube = async (acuerdoModificado: any) => {
     try {
       const limpio = JSON.parse(JSON.stringify(acuerdoModificado));
+      if (!limpio.id) return;
       await setDoc(doc(db, 'acuerdos', limpio.id.toString()), limpio);
     } catch(e) {
       console.error("Error al actualizar:", e);
@@ -79,8 +88,8 @@ export default function Dashboard() {
   };
 
   const agregarQ = (id: any) => {
-    if (!nuevoPeriodo[id]) return;
-    const acuerdo = acuerdos.find(a => a.id.toString() === id.toString());
+    if (!id || !nuevoPeriodo[id]) return;
+    const acuerdo = acuerdos.find(a => a.id?.toString() === id.toString());
     if (!acuerdo) return;
     const nuevoAc = { ...acuerdo, reclamaciones: [...(acuerdo.reclamaciones || []), {id: Date.now(), periodo: nuevoPeriodo[id], situacion: 'Pendiente', notas: '', destacado: false}] };
     actualizarEnNube(nuevoAc);
@@ -88,12 +97,12 @@ export default function Dashboard() {
   };
 
   const cambiarEstado = (aId: any, rId: any, estado: string) => {
-    const acuerdo = acuerdos.find(a => a.id.toString() === aId.toString());
+    const acuerdo = acuerdos.find(a => a.id?.toString() === aId.toString());
     if (!acuerdo) return;
     const fechaHoy = new Date().toLocaleDateString('es-ES');
     
     const nuevoAc = { ...acuerdo, reclamaciones: acuerdo.reclamaciones.map((r: any) => {
-        if (r.id.toString() === rId.toString()) {
+        if (r.id?.toString() === rId.toString()) {
           return { 
             ...r, 
             situacion: estado, 
@@ -108,22 +117,23 @@ export default function Dashboard() {
   };
 
   const guardarNotasPeriodo = (aId: any, rId: any, notas: string) => {
-    const acuerdo = acuerdos.find(a => a.id.toString() === aId.toString());
+    const acuerdo = acuerdos.find(a => a.id?.toString() === aId.toString());
     if (!acuerdo) return;
-    actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.map((r: any) => r.id.toString() === rId.toString() ? { ...r, notas } : r) });
+    actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.map((r: any) => r.id?.toString() === rId.toString() ? { ...r, notas } : r) });
   };
 
   const toggleDestacadoAcuerdo = (aId: any) => {
-    const acuerdo = acuerdos.find(a => a.id.toString() === aId.toString());
+    const acuerdo = acuerdos.find(a => a.id?.toString() === aId.toString());
     if (acuerdo) actualizarEnNube({ ...acuerdo, destacado: !acuerdo.destacado });
   };
 
   const toggleDestacadoPeriodo = (aId: any, rId: any) => {
-    const acuerdo = acuerdos.find(a => a.id.toString() === aId.toString());
-    if (acuerdo) actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.map((r: any) => r.id.toString() === rId.toString() ? { ...r, destacado: !r.destacado } : r) });
+    const acuerdo = acuerdos.find(a => a.id?.toString() === aId.toString());
+    if (acuerdo) actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.map((r: any) => r.id?.toString() === rId.toString() ? { ...r, destacado: !r.destacado } : r) });
   };
 
   const borrarAcuerdo = async (id: any) => {
+    if(!id) return;
     if(confirm("¿Borrar este acuerdo para siempre en la nube?")) {
       await deleteDoc(doc(db, 'acuerdos', id.toString()));
     }
@@ -131,8 +141,8 @@ export default function Dashboard() {
 
   const borrarPeriodo = (aId: any, rId: any) => {
     if(confirm("¿Estás seguro de que quieres borrar este periodo? Esta acción no se puede deshacer.")) {
-      const acuerdo = acuerdos.find(a => a.id.toString() === aId.toString());
-      if (acuerdo) actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.filter((rec: any) => rec.id.toString() !== rId.toString()) });
+      const acuerdo = acuerdos.find(a => a.id?.toString() === aId.toString());
+      if (acuerdo) actualizarEnNube({ ...acuerdo, reclamaciones: acuerdo.reclamaciones.filter((rec: any) => rec.id?.toString() !== rId.toString()) });
     }
   };
 
@@ -149,7 +159,9 @@ export default function Dashboard() {
     let pendientes = 0;
     let reclamados = 0;
     let pagados = 0;
-    const periodosReclamados = new Set<string>();
+    
+    const infoReclamados = new Set<string>();
+    const infoPagados = new Set<string>();
 
     listaAcuerdos.forEach(a => {
       if (!a.reclamaciones || a.reclamaciones.length === 0) {
@@ -159,16 +171,22 @@ export default function Dashboard() {
           if (r.situacion === 'Pendiente') pendientes++;
           if (r.situacion === 'Reclamado') {
             reclamados++;
-            if (r.periodo) periodosReclamados.add(r.periodo.trim());
+            const fechaStr = r.fechaReclamacion ? ` el ${r.fechaReclamacion}` : '';
+            if (r.periodo) infoReclamados.add(`${r.periodo.trim()}${fechaStr}`);
           }
-          if (r.situacion === 'Pagado') pagados++;
+          if (r.situacion === 'Pagado') {
+            pagados++;
+            const fechaStr = r.fechaPago ? ` el ${r.fechaPago}` : '';
+            if (r.periodo) infoPagados.add(`${r.periodo.trim()}${fechaStr}`);
+          }
         });
       }
     });
 
     return { 
       sinAbrir, pendientes, reclamados, pagados,
-      textPeriodosReclamados: Array.from(periodosReclamados).join(', ')
+      textReclamados: Array.from(infoReclamados).join(', '),
+      textPagados: Array.from(infoPagados).join(', ')
     };
   };
 
@@ -255,16 +273,24 @@ export default function Dashboard() {
                 {estaDesplegada ? <ChevronDown size={18} className="text-slate-400 shrink-0" /> : <ChevronRight size={18} className="text-slate-400 shrink-0" />}
                 <span className="uppercase truncate max-w-[120px] md:max-w-none">{bodega}</span>
                 
-                <div className="hidden sm:flex gap-1.5 ml-4 text-[10px] font-bold uppercase">
-                  <span className="bg-slate-900 text-slate-300 px-2 py-0.5 rounded-full">{lista.length} Acuerdos</span>
-                  {stats.sinAbrir > 0 && <span className="bg-gray-700 text-gray-400 px-2 py-0.5 rounded-full">{stats.sinAbrir} Sin abrir</span>}
-                  {stats.pendientes > 0 && <span className="bg-orange-950 text-orange-400 px-2 py-0.5 rounded-full border border-orange-900">{stats.pendientes} Pendientes</span>}
+                <div className="hidden sm:flex gap-1.5 ml-4 text-[10px] font-bold uppercase items-center">
+                  <span className="bg-slate-900 text-slate-300 px-2 py-0.5 rounded-full whitespace-nowrap">{lista.length} Acuerdos</span>
+                  
+                  {stats.sinAbrir > 0 && <span className="bg-gray-700 text-gray-400 px-2 py-0.5 rounded-full whitespace-nowrap">{stats.sinAbrir} Sin abrir</span>}
+                  
+                  {stats.pendientes > 0 && <span className="bg-orange-950 text-orange-400 px-2 py-0.5 rounded-full border border-orange-900 whitespace-nowrap">{stats.pendientes} Pendientes</span>}
+                  
                   {stats.reclamados > 0 && (
-                    <span className="bg-blue-950 text-blue-400 px-2 py-0.5 rounded-full border border-blue-900">
-                      {stats.reclamados} Reclamados {stats.textPeriodosReclamados ? `(${stats.textPeriodosReclamados})` : ''}
+                    <span className="bg-blue-950 text-blue-400 px-2 py-0.5 rounded-full border border-blue-900 truncate max-w-xs" title={stats.textReclamados}>
+                      {stats.reclamados} Reclamados {stats.textReclamados ? `(${stats.textReclamados})` : ''}
                     </span>
                   )}
-                  {stats.pagados > 0 && <span className="bg-green-950 text-green-400 px-2 py-0.5 rounded-full border border-green-900">{stats.pagados} Pagados</span>}
+                  
+                  {stats.pagados > 0 && (
+                    <span className="bg-green-950 text-green-400 px-2 py-0.5 rounded-full border border-green-900 truncate max-w-xs" title={stats.textPagados}>
+                      {stats.pagados} Pagados {stats.textPagados ? `(${stats.textPagados})` : ''}
+                    </span>
+                  )}
                 </div>
               </div>
               <a 
@@ -279,6 +305,7 @@ export default function Dashboard() {
             {estaDesplegada && (
               <div className="divide-y divide-gray-200">
                 {lista.map((a: any) => {
+                  if (!a.id) return null; // SEGURO ANTI-RENDERIZADOS CORRUPTOS
                   
                   const items: any[] = (a.reclamaciones || []).filter((r: any) => {
                     if (pestaña === 'activa') return true; 
@@ -360,7 +387,12 @@ export default function Dashboard() {
                         ))}
                         {pestaña === 'activa' && (
                           <div className="flex gap-2 mt-1 pt-1 ml-6">
-                            <input placeholder="Añadir (ej. Q1)" value={nuevoPeriodo[a.id] || ''} onChange={e => setNuevoPeriodo({...nuevoPeriodo, [a.id]: e.target.value})} className="text-xs border border-slate-300 py-0.5 px-2 rounded w-36" />
+                            <input 
+                              placeholder="Añadir (ej. Q1)" 
+                              value={nuevoPeriodo[a.id] || ''} 
+                              onChange={e => setNuevoPeriodo({...nuevoPeriodo, [a.id]: e.target.value})} 
+                              className="text-xs border border-slate-300 py-0.5 px-2 rounded w-36" 
+                            />
                             <button onClick={() => agregarQ(a.id)} className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded hover:bg-blue-100">+ Añadir</button>
                           </div>
                         )}
