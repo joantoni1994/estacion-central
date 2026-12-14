@@ -5,7 +5,7 @@ import { LayoutDashboard, FileSpreadsheet, FolderOpen, Calculator } from 'lucide
 
 const inter = Inter({ subsets: ["latin"] });
 
-export const metadata: Metadata = { title: "Estación Central" };
+export const metadata: Metadata = { title: "AppReclamaciones" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,8 +13,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${inter.className} flex h-screen bg-gray-50 overflow-hidden`}>
         <aside className="w-16 md:w-64 bg-slate-900 text-slate-300 flex flex-col transition-all shrink-0">
           <div className="h-16 flex items-center justify-center md:justify-start md:px-6 font-black text-white border-b border-slate-800 tracking-wider">
-            <span className="md:hidden">EC</span>
-            <span className="hidden md:inline">ESTACIÓN CENTRAL</span>
+            <span className="md:hidden">AR</span>
+            <span className="hidden md:inline">AppReclamaciones</span>
           </div>
           <nav className="flex-1 py-4 flex flex-col gap-2 px-2 md:px-4">
             <a href="/" className="flex items-center gap-3 p-3 rounded-lg hover:bg-slate-800 hover:text-white transition-colors">
